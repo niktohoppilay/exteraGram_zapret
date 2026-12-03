@@ -12,17 +12,23 @@ jobs:
     steps:
       - name: Download DPI & TG WS Engines from ByeByeDPI-x-tg
         run: |
+          OWNER="EwenLoy"
+          REPO="ByeByeDPI-x-tg"
           mkdir -p /tmp/byedpi_src /tmp/byedpi_apk /tmp/libs
-          git clone --depth 1 https://github.com /tmp/byedpi_src
+          git clone --depth 1 "https://github.com{OWNER}/${REPO}.git" /tmp/byedpi_src
           
           cp -v /tmp/byedpi_src/app/src/main/tglibs/arm64-v8a/*.so /tmp/libs/ || true
           
-          APK_URL=$(curl -sL "https://github.com(curl -sL https://github.com -o /dev/null -w '%{url_effective}' | awk -F/ '{print $NF}')" | grep -o "/EwenLoy/ByeByeDPI-x-tg/releases/download/[^\"]*arm64-v8a[^\"]*\.apk" | head -n 1)
-          echo "Found APK path: $APK_URL"
-          if [ -n "$APK_URL" ]; then
-            curl -sL "https://github.com$APK_URL" -o /tmp/byedpi.apk
-            unzip -q /tmp/byedpi.apk "lib/arm64-v8a/*.so" -d /tmp/byedpi_apk || true
-            cp -v /tmp/byedpi_apk/lib/arm64-v8a/*.so /tmp/libs/ || true
+          TAG=$(curl -sI "https://github.com{OWNER}/${REPO}/releases/latest" | grep -i "^location:" | tr -d '\r' | awk -F/ '{print $NF}')
+          echo "Latest tag: $TAG"
+          if [ -n "$TAG" ]; then
+            APK_NAME=$(curl -sL "https://github.com{OWNER}/${REPO}/releases/expanded_assets/${TAG}" | grep -o "[^\"/]*arm64-v8a[^\"]*\.apk" | head -n 1)
+            echo "Found APK: $APK_NAME"
+            if [ -n "$APK_NAME" ]; then
+              curl -sL "https://github.com{OWNER}/${REPO}/releases/download/${TAG}/${APK_NAME}" -o /tmp/byedpi.apk
+              unzip -q /tmp/byedpi.apk "lib/arm64-v8a/*.so" -d /tmp/byedpi_apk || true
+              cp -v /tmp/byedpi_apk/lib/arm64-v8a/*.so /tmp/libs/ || true
+            fi
           fi
           
           echo "=== INSTALLED NATIVE LIBS ==="
