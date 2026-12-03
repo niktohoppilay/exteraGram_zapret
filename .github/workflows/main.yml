@@ -42,8 +42,7 @@ jobs:
           SIGNING_KEY_ALIAS=extera
           SIGNING_KEY_PASSWORD=123456
           EOF
-          if [ ! -f TMessagesProj/google-services.json ]; then
-            cat << 'EOF' > TMessagesProj/google-services.json
+          cat << 'EOF' > TMessagesProj/google-services.json
           {
             "project_info": {
               "project_number": "123456789012",
@@ -66,7 +65,6 @@ jobs:
             "configuration_version": "1"
           }
           EOF
-          fi
 
       - name: Build Full Arm64 Debug APK
         run: |
