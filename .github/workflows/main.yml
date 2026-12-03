@@ -26,11 +26,42 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Download DPI & TG WS Engines from ByeByeDPI-x-tg
+        run: |
+          mkdir -p /tmp/byedpi_src /tmp/byedpi_apk TMessagesProj/src/main/jniLibs/arm64-v8a
+          git clone --depth 1 https://github.com /tmp/byedpi_src
+          
+          # Копируем готовый Rust-движок TG WS Proxy
+          cp -v /tmp/byedpi_src/app/src/main/tglibs/arm64-v8a/*.so TMessagesProj/src/main/jniLibs/arm64-v8a/ || true
+          
+          # Скачиваем последний релизный APK, чтобы забрать оттуда готовый скомпилированный libbyedpi.so
+          APK_URL=$(curl -sL "https://github.com" | grep -o "https://[^\"]*arm64-v8a[^\"]*\.apk" | head -n 1)
+          echo "Found APK URL: $APK_URL"
+          curl -sL "$APK_URL" -o /tmp/byedpi.apk
+          unzip -q /tmp/byedpi.apk "lib/arm64-v8a/*.so" -d /tmp/byedpi_apk || true
+          cp -v /tmp/byedpi_apk/lib/arm64-v8a/*.so TMessagesProj/src/main/jniLibs/arm64-v8a/ || true
+          
+          echo "=== INSTALLED NATIVE LIBS ==="
+          ls -lh TMessagesProj/src/main/jniLibs/arm64-v8a/
+          
+          echo "=== JNI SIGNATURES IN .SO ==="
+          nm -D TMessagesProj/src/main/jniLibs/arm64-v8a/*.so | grep "Java_" || true
+          
+          echo "=== KOTLIN/JAVA WRAPPERS IN BYEDPI-X-TG ==="
+          grep -rn "external fun\|native " /tmp/byedpi_src/app/src/main/java/ || true
+
       - name: Install NDK 29 and CMake
+        if: false
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;4.0.2" || yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;3.31.6"
 
       - name: Generate Signing Key, API_KEYS and Google Services
+        if: false
         run: |
           mkdir -p TMessagesProj/config
           keytool -genkey -v -keystore TMessagesProj/config/exteraGram.jks -alias extera -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=ExteraDPI, OU=Dev, O=Extera, L=City, S=State, C=RU"
@@ -67,19 +98,16 @@ jobs:
           EOF
 
       - name: Build Full Arm64 Debug APK
+        if: false
+        env:
+          ORG_GRADLE_PROJECT_org_gradle_jvmargs: "-Xmx6g -XX:+UseParallelGC"
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew assembleFullArm64Debug --stacktrace 2>&1 | tee build.log
-        continue-on-error: false
-
-      - name: Show Error Summary if Failed
-        if: failure()
-        run: |
-          echo "=== SUMMARY OF ERRORS ==="
-          grep -E "What went wrong:|Execution failed for task|Caused by:|error:" -A 6 build.log | tail -n 60
+          ./gradlew assembleFullArm64Debug --build-cache --parallel --stacktrace 2>&1 | tee build.log
 
       - name: Upload APK
+        if: false
         uses: actions/upload-artifact@v4
         with:
           name: exteraGram-zapret-base
