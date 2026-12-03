@@ -21,11 +21,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Check project files
+      - name: Check project config
         run: |
           ls -la
-          chmod +x gradlew
-          ./gradlew tasks --all | grep assemble 
+          cat TMessagesProj/build.gradle | head -n 90 
