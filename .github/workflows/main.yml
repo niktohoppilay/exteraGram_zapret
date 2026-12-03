@@ -58,7 +58,29 @@ jobs:
               g = g.replace("dependencies {", "dependencies {\n    implementation 'net.java.dev.jna:jna:5.14.0@aar'", 1)
               with open(gradle_path, "w", encoding="utf-8") as f:
                   f.write(g)
-              print("Patched build.gradle with JNA")
+
+          # Auto-detect ProxySettings class in SharedConfig.java
+          sc_path = "TMessagesProj/src/main/java/org/telegram/messenger/SharedConfig.java"
+          with open(sc_path, "r", encoding="utf-8") as f:
+              sc = f.read()
+          
+          zm_path = "TMessagesProj/src/main/java/com/exteragram/zapret/ZapretManager.java"
+          with open(zm_path, "r", encoding="utf-8") as f:
+              zm = f.read()
+
+          # Remove dummy line and inject exact ProxySettings call found in SharedConfig
+          zm = re.sub(r'if \(SharedConfig\.currentProxy != null\) \{[^}]+\}', '', zm)
+          if "class ProxySettings" in sc:
+              zm = zm.replace("// PROXY_SETTINGS_IMPORT", "import org.telegram.messenger.SharedConfig.ProxySettings;")
+              zm = zm.replace("// APPLY_PROXY_CALL", 'ProxySettings ps = new ProxySettings("127.0.0.1", TG_WS_PORT, "", "", secretFinal);\n                        SharedConfig.currentProxy = new SharedConfig.ProxyInfo(ps);\n                        ConnectionsManager.setProxySettings(true, ps);')
+              zm = zm.replace("// DISABLE_PROXY_CALL", 'ConnectionsManager.setProxySettings(false, new ProxySettings("", 0, "", "", ""));')
+          else:
+              # Fallback: SharedConfig.loadProxyList() reads proxy_enabled/proxy_ip/proxy_port/proxy_secret directly from mainconfig!
+              zm = zm.replace("// APPLY_PROXY_CALL", "SharedConfig.loadProxyList();")
+              zm = zm.replace("// DISABLE_PROXY_CALL", "SharedConfig.loadProxyList();")
+          with open(zm_path, "w", encoding="utf-8") as f:
+              f.write(zm)
+          print("Patched ZapretManager.java with exact ProxySettings signature")
 
           app_loader = "TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java"
           with open(app_loader, "r", encoding="utf-8") as f:
@@ -71,7 +93,6 @@ jobs:
               )
               with open(app_loader, "w", encoding="utf-8") as f:
                   f.write(al)
-              print("Patched ApplicationLoader.java")
 
           img_loader = "TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java"
           with open(img_loader, "r", encoding="utf-8") as f:
@@ -84,7 +105,6 @@ jobs:
               )
               with open(img_loader, "w", encoding="utf-8") as f:
                   f.write(il_new)
-              print("Patched ImageLoader.java for YouTube previews")
 
           prefs_act = "TMessagesProj/src/main/java/com/exteragram/messenger/preferences/ExteraPreferencesActivity.java"
           if os.path.exists(prefs_act):
@@ -113,7 +133,6 @@ jobs:
                   )
                   with open(prefs_act, "w", encoding="utf-8") as f:
                       f.write(pa)
-                  print("Patched ExteraPreferencesActivity.java")
           EOF
 
       - name: Generate Signing Key, API_KEYS and Google Services
