@@ -6,8 +6,11 @@ import com.sun.jna.Library;
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import io.github.romanvht.byedpi.core.ByeDpiProxy;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.ConnectionsManager;
 
 import java.net.InetSocketAddress;
@@ -150,21 +153,35 @@ public class ZapretManager {
                     if (s != null && !s.isEmpty()) fullSecret = s;
                 }
             }
-            SharedPreferences mainPrefs = MessagesController.getGlobalMainSettings();
-            if (enable) {
-                mainPrefs.edit()
-                        .putBoolean("proxy_enabled", true)
-                        .putString("proxy_ip", "127.0.0.1")
-                        .putInt("proxy_port", TG_WS_PORT)
-                        .putString("proxy_secret", fullSecret)
-                        .putString("proxy_user", "")
-                        .putString("proxy_pass", "")
-                        .apply();
-                ConnectionsManager.setProxySettings(true, "127.0.0.1", TG_WS_PORT, "", "", fullSecret);
-            } else {
-                mainPrefs.edit().putBoolean("proxy_enabled", false).apply();
-                ConnectionsManager.setProxySettings(false, "", 0, "", "", "");
-            }
+            final String secretFinal = fullSecret;
+            AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    SharedPreferences mainPrefs = MessagesController.getGlobalMainSettings();
+                    if (enable) {
+                        SharedConfig.loadProxyList();
+                        SharedConfig.ProxyInfo target = null;
+                        for (SharedConfig.ProxyInfo p : SharedConfig.proxyList) {
+                            if ("127.0.0.1".equals(p.address) && p.port == TG_WS_PORT) {
+                                target = p;
+                                target.secret = secretFinal;
+                                break;
+                            }
+                        }
+                        if (target == null) {
+                            target = new SharedConfig.ProxyInfo("127.0.0.1", TG_WS_PORT, "", "", secretFinal);
+                            SharedConfig.addProxy(target);
+                        }
+                        SharedConfig.currentProxy = target;
+                        SharedConfig.saveProxyList();
+                        mainPrefs.edit().putBoolean("proxy_enabled", true).apply();
+                        ConnectionsManager.setProxySettings(true, new ConnectionsManager.ProxySettings("127.0.0.1", TG_WS_PORT, "", "", secretFinal));
+                    } else {
+                        mainPrefs.edit().putBoolean("proxy_enabled", false).apply();
+                        ConnectionsManager.setProxySettings(false, new ConnectionsManager.ProxySettings("", 0, "", "", ""));
+                    }
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
+                } catch (Throwable ignored) {}
+            });
         } catch (Throwable ignored) {}
     }
 
