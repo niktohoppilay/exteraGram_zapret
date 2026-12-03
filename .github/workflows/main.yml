@@ -21,7 +21,30 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Check project config
+      - name: Install NDK 29 and CMake
         run: |
-          ls -la
-          cat TMessagesProj/build.gradle | head -n 90 
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;4.0.2" || yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;3.31.6"
+
+      - name: Generate Signing Key and API_KEYS
+        run: |
+          mkdir -p TMessagesProj/config
+          keytool -genkey -v -keystore TMessagesProj/config/exteraGram.jks -alias extera -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=ExteraDPI, OU=Dev, O=Extera, L=City, S=State, C=RU"
+          cat << 'EOF' > API_KEYS
+          APP_ID=6
+          APP_HASH=eb06d4abfb49dc3eeb1aeb98ae0f581e
+          MAPS_V2_API=AIzaSyDummyKeyForBuild1234567890
+          SIGNING_KEY_STORE_PASSWORD=123456
+          SIGNING_KEY_ALIAS=extera
+          SIGNING_KEY_PASSWORD=123456
+          EOF
+
+      - name: Build Full Arm64 Debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleFullArm64Debug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: exteraGram-zapret-base
+          path: TMessagesProj/build/outputs/apk/**/*.apk 
