@@ -12,6 +12,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.ProxySettings;
 
 import java.net.InetSocketAddress;
 import java.net.Proxy;
@@ -158,26 +159,21 @@ public class ZapretManager {
                 try {
                     SharedPreferences mainPrefs = MessagesController.getGlobalMainSettings();
                     if (enable) {
-                        SharedConfig.loadProxyList();
-                        SharedConfig.ProxyInfo target = null;
-                        for (SharedConfig.ProxyInfo p : SharedConfig.proxyList) {
-                            if ("127.0.0.1".equals(p.address) && p.port == TG_WS_PORT) {
-                                target = p;
-                                target.secret = secretFinal;
-                                break;
-                            }
-                        }
-                        if (target == null) {
-                            target = new SharedConfig.ProxyInfo("127.0.0.1", TG_WS_PORT, "", "", secretFinal);
-                            SharedConfig.addProxy(target);
-                        }
+                        ProxySettings ps = new ProxySettings("127.0.0.1", TG_WS_PORT, "", "", secretFinal);
+                        SharedConfig.ProxyInfo target = new SharedConfig.ProxyInfo(ps);
                         SharedConfig.currentProxy = target;
-                        SharedConfig.saveProxyList();
-                        mainPrefs.edit().putBoolean("proxy_enabled", true).apply();
-                        ConnectionsManager.setProxySettings(true, new ConnectionsManager.ProxySettings("127.0.0.1", TG_WS_PORT, "", "", secretFinal));
+                        mainPrefs.edit()
+                                .putBoolean("proxy_enabled", true)
+                                .putString("proxy_ip", "127.0.0.1")
+                                .putInt("proxy_port", TG_WS_PORT)
+                                .putString("proxy_secret", secretFinal)
+                                .putString("proxy_user", "")
+                                .putString("proxy_pass", "")
+                                .apply();
+                        ConnectionsManager.setProxySettings(true, ps);
                     } else {
                         mainPrefs.edit().putBoolean("proxy_enabled", false).apply();
-                        ConnectionsManager.setProxySettings(false, new ConnectionsManager.ProxySettings("", 0, "", "", ""));
+                        ConnectionsManager.setProxySettings(false, new ProxySettings("", 0, "", "", ""));
                     }
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
                 } catch (Throwable ignored) {}
