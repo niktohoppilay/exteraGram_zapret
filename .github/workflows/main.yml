@@ -10,26 +10,14 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download DPI & TG WS Engines
+      - name: Inspect TG WS Proxy & ByeDPI Wrappers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p /tmp/src /tmp/apk /tmp/libs
           gh repo clone EwenLoy/ByeByeDPI-x-tg /tmp/src -- --depth 1
-          
-          cp -v /tmp/src/app/src/main/tglibs/arm64-v8a/*.so /tmp/libs/ || true
-          
-          gh release download -R EwenLoy/ByeByeDPI-x-tg -p "*arm64-v8a*.apk" -O /tmp/app.apk || true
-          if [ -f /tmp/app.apk ]; then
-            unzip -q /tmp/app.apk "lib/arm64-v8a/*.so" -d /tmp/apk || true
-            cp -v /tmp/apk/lib/arm64-v8a/*.so /tmp/libs/ || true
-          fi
-          
-          echo "=== INSTALLED NATIVE LIBS ==="
-          ls -lh /tmp/libs/
-          
-          echo "=== JNI SIGNATURES IN .SO ==="
-          nm -D /tmp/libs/*.so | grep "Java_" || true
-          
-          echo "=== KOTLIN/JAVA WRAPPERS ==="
-          grep -rn "external fun\|native " /tmp/src/app/src/main/java/ || true 
+          echo "=== ALL JAVA/KT FILES ==="
+          find /tmp/src/app/src/main/java -type f
+          echo "=== TGWS PROXY INTERFACE ==="
+          grep -rn -C 15 "tgwsproxy" /tmp/src/app/src/main/java/ || true
+          echo "=== BYEDPI CORE ==="
+          cat /tmp/src/app/src/main/java/io/github/romanvht/byedpi/core/ByeDpiProxy.kt || true 
