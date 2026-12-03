@@ -10,104 +10,26 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Gradle Cache
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-wrapper-validation: false
-          cache-read-only: false
-
       - name: Download DPI & TG WS Engines from ByeByeDPI-x-tg
         run: |
-          mkdir -p /tmp/byedpi_src /tmp/byedpi_apk TMessagesProj/src/main/jniLibs/arm64-v8a
+          mkdir -p /tmp/byedpi_src /tmp/byedpi_apk /tmp/libs
           git clone --depth 1 https://github.com /tmp/byedpi_src
           
-          cp -v /tmp/byedpi_src/app/src/main/tglibs/arm64-v8a/*.so TMessagesProj/src/main/jniLibs/arm64-v8a/ || true
+          cp -v /tmp/byedpi_src/app/src/main/tglibs/arm64-v8a/*.so /tmp/libs/ || true
           
-          APK_URL=$(curl -sL "https://github.com" | grep -o "https://[^\"]*arm64-v8a[^\"]*\.apk" | head -n 1)
-          echo "Found APK URL: $APK_URL"
-          curl -sL "$APK_URL" -o /tmp/byedpi.apk
-          unzip -q /tmp/byedpi.apk "lib/arm64-v8a/*.so" -d /tmp/byedpi_apk || true
-          cp -v /tmp/byedpi_apk/lib/arm64-v8a/*.so TMessagesProj/src/main/jniLibs/arm64-v8a/ || true
+          APK_URL=$(curl -sL "https://github.com(curl -sL https://github.com -o /dev/null -w '%{url_effective}' | awk -F/ '{print $NF}')" | grep -o "/EwenLoy/ByeByeDPI-x-tg/releases/download/[^\"]*arm64-v8a[^\"]*\.apk" | head -n 1)
+          echo "Found APK path: $APK_URL"
+          if [ -n "$APK_URL" ]; then
+            curl -sL "https://github.com$APK_URL" -o /tmp/byedpi.apk
+            unzip -q /tmp/byedpi.apk "lib/arm64-v8a/*.so" -d /tmp/byedpi_apk || true
+            cp -v /tmp/byedpi_apk/lib/arm64-v8a/*.so /tmp/libs/ || true
+          fi
           
           echo "=== INSTALLED NATIVE LIBS ==="
-          ls -lh TMessagesProj/src/main/jniLibs/arm64-v8a/
+          ls -lh /tmp/libs/
           
           echo "=== JNI SIGNATURES IN .SO ==="
-          nm -D TMessagesProj/src/main/jniLibs/arm64-v8a/*.so | grep "Java_" || true
+          nm -D /tmp/libs/*.so | grep "Java_" || true
           
           echo "=== KOTLIN/JAVA WRAPPERS IN BYEDPI-X-TG ==="
-          grep -rn "external fun\|native " /tmp/byedpi_src/app/src/main/java/ || true
-
-      - name: Set up Python 3.11
-        if: false
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Set up JDK 17
-        if: false
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Install NDK 29 and CMake
-        if: false
-        run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;4.0.2" || yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;3.31.6"
-
-      - name: Generate Signing Key, API_KEYS and Google Services
-        if: false
-        run: |
-          mkdir -p TMessagesProj/config
-          keytool -genkey -v -keystore TMessagesProj/config/exteraGram.jks -alias extera -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=ExteraDPI, OU=Dev, O=Extera, L=City, S=State, C=RU"
-          cat << 'EOF' > API_KEYS
-          APP_ID=6
-          APP_HASH="eb06d4abfb49dc3eeb1aeb98ae0f581e"
-          MAPS_V2_API=AIzaSyDummyKeyForBuild1234567890
-          SIGNING_KEY_STORE_PASSWORD=123456
-          SIGNING_KEY_ALIAS=extera
-          SIGNING_KEY_PASSWORD=123456
-          EOF
-          cat << 'EOF' > TMessagesProj/google-services.json
-          {
-            "project_info": {
-              "project_number": "123456789012",
-              "project_id": "exteragram-zapret",
-              "storage_bucket": "appspot.com"
-            },
-            "client": [
-              {
-                "client_info": {
-                  "mobilesdk_app_id": "1:123456789012:android:1234567890abcdef",
-                  "android_client_info": {
-                    "package_name": "com.exteragram.zapret"
-                  }
-                },
-                "oauth_client": [],
-                "api_key": [{"current_key": "AIzaSyDummyKeyForBuild1234567890"}],
-                "services": {"appinvite_service": {"other_platform_oauth_client": []}}
-              }
-            ],
-            "configuration_version": "1"
-          }
-          EOF
-
-      - name: Build Full Arm64 Debug APK
-        if: false
-        env:
-          ORG_GRADLE_PROJECT_org_gradle_jvmargs: "-Xmx6g -XX:+UseParallelGC"
-        run: |
-          chmod +x gradlew
-          set -o pipefail
-          ./gradlew assembleFullArm64Debug --build-cache --parallel --stacktrace 2>&1 | tee build.log
-
-      - name: Upload APK
-        if: false
-        uses: actions/upload-artifact@v4
-        with:
-          name: exteraGram-zapret-base
-          path: TMessagesProj/build/outputs/apk/**/*.apk 
+          grep -rn "external fun\|native " /tmp/byedpi_src/app/src/main/java/ || true 
