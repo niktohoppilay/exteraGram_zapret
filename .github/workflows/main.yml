@@ -10,10 +10,184 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Read Native Signatures
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-wrapper-validation: false
+          cache-read-only: false
+
+      - name: Install NDK 29 and CMake
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;4.0.2" || yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;3.31.6"
+
+      - name: Install Native DPI & TG WS Engines
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mkdir -p /tmp/src /tmp/apk TMessagesProj/src/main/jniLibs/arm64-v8a
           gh repo clone EwenLoy/ByeByeDPI-x-tg /tmp/src -- --depth 1
-          echo "=== SIGNATURES ==="
-          grep -E "fun |interface |class |object |Library\.load|tgws" /tmp/src/app/src/main/java/io/github/romanvht/byedpi/ewenloy/tgws/NativeProxy.kt /tmp/src/app/src/main/java/io/github/romanvht/byedpi/core/ByeDpiProxy.kt 
+          cp -v /tmp/src/app/src/main/tglibs/arm64-v8a/*.so TMessagesProj/src/main/jniLibs/arm64-v8a/ || true
+          
+          gh release download -R EwenLoy/ByeByeDPI-x-tg -p "*arm64-v8a*.apk" -O /tmp/app.apk || true
+          if [ -f /tmp/app.apk ]; then
+            unzip -q /tmp/app.apk "lib/arm64-v8a/libbyedpi.so" -d /tmp/apk || true
+            unzip -q /tmp/app.apk "lib/arm64-v8a/libjnidispatch.so" -d /tmp/apk || true
+            cp -v /tmp/apk/lib/arm64-v8a/*.so TMessagesProj/src/main/jniLibs/arm64-v8a/ || true
+          fi
+          ls -lh TMessagesProj/src/main/jniLibs/arm64-v8a/
+
+      - name: Integrate Zapret into exteraGram Sources
+        run: |
+          python3 - << 'EOF'
+          import os, re
+
+          # 1. Add JNA dependency to TMessagesProj/build.gradle
+          gradle_path = "TMessagesProj/build.gradle"
+          with open(gradle_path, "r", encoding="utf-8") as f:
+              g = f.read()
+          if "net.java.dev.jna:jna" not in g:
+              g = g.replace("dependencies {", "dependencies {\n    implementation 'net.java.dev.jna:jna:5.14.0@aar'", 1)
+              with open(gradle_path, "w", encoding="utf-8") as f:
+                  f.write(g)
+              print("Patched build.gradle with JNA")
+
+          # 2. Hook ZapretManager.start() into ApplicationLoader.java
+          app_loader = "TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java"
+          with open(app_loader, "r", encoding="utf-8") as f:
+              al = f.read()
+          if "ZapretManager.start()" not in al:
+              al = al.replace(
+                  "public static void postInitApplication() {",
+                  "public static void postInitApplication() {\n        com.exteragram.zapret.ZapretManager.start();",
+                  1
+              )
+              with open(app_loader, "w", encoding="utf-8") as f:
+                  f.write(al)
+              print("Patched ApplicationLoader.java")
+
+          # 3. Route YouTube URLs through SOCKS5 proxy in ImageLoader.java
+          img_loader = "TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java"
+          with open(img_loader, "r", encoding="utf-8") as f:
+              il = f.read()
+          if "ZapretManager.getYouTubeProxy()" not in il:
+              il = re.sub(
+                  r'(\b[\w.]+\.openConnection\(\))',
+                  r'(com.exteragram.zapret.ZapretManager.isYouTubeHost(String.valueOf(httpUrl)) ? \1.replace(".openConnection()", ".openConnection(com.exteragram.zapret.ZapretManager.getYouTubeProxy())") : \1)',
+                  il,
+                  count=0
+              )
+              # Safer direct replacement on URL openConnection() calls
+              with open(img_loader, "r", encoding="utf-8") as f:
+                  il = f.read()
+              il_new = re.sub(
+                  r'([a-zA-Z0-9_]+\s*=\s*)([a-zA-Z0-9_.]+)\.openConnection\(\)\s*;',
+                  r'\1(java.net.HttpURLConnection) (com.exteragram.zapret.ZapretManager.isYouTubeHost(\2.toString()) ? \2.openConnection(com.exteragram.zapret.ZapretManager.getYouTubeProxy()) : \2.openConnection());',
+                  il
+              )
+              with open(img_loader, "w", encoding="utf-8") as f:
+                  f.write(il_new)
+              print("Patched ImageLoader.java for YouTube previews")
+
+          # 4. Add ZapretSettingsActivity entry in ExteraPreferencesActivity.java
+          prefs_act = "TMessagesProj/src/main/java/com/exteragram/messenger/preferences/ExteraPreferencesActivity.java"
+          if os.path.exists(prefs_act):
+              with open(prefs_act, "r", encoding="utf-8") as f:
+                  pa = f.read()
+              if "ZapretSettingsActivity" not in pa:
+                  pa = pa.replace(
+                      "private int generalRow;",
+                      "private int zapretRow;\n    private int generalRow;",
+                      1
+                  )
+                  pa = pa.replace(
+                      "generalRow = rowCount++;",
+                      "zapretRow = rowCount++;\n        generalRow = rowCount++;",
+                      1
+                  )
+                  pa = pa.replace(
+                      "if (position == generalRow)",
+                      "if (position == zapretRow) {\n                presentFragment(new ZapretSettingsActivity());\n            } else if (position == generalRow)",
+                      1
+                  )
+                  pa = pa.replace(
+                      "else if (position == generalRow)",
+                      "if (position == zapretRow) {\n                textCell.setTextAndIcon(\"Обход блокировок (Zapret)\", R.drawable.msg_proxy, true);\n            } else if (position == generalRow)",
+                      1
+                  )
+                  with open(prefs_act, "w", encoding="utf-8") as f:
+                      f.write(pa)
+                  print("Patched ExteraPreferencesActivity.java")
+          EOF
+
+      - name: Generate Signing Key, API_KEYS and Google Services
+        run: |
+          mkdir -p TMessagesProj/config
+          keytool -genkey -v -keystore TMessagesProj/config/exteraGram.jks -alias extera -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=ExteraDPI, OU=Dev, O=Extera, L=City, S=State, C=RU"
+          cat << 'EOF' > API_KEYS
+          APP_ID=6
+          APP_HASH="eb06d4abfb49dc3eeb1aeb98ae0f581e"
+          MAPS_V2_API=AIzaSyDummyKeyForBuild1234567890
+          SIGNING_KEY_STORE_PASSWORD=123456
+          SIGNING_KEY_ALIAS=extera
+          SIGNING_KEY_PASSWORD=123456
+          EOF
+          cat << 'EOF' > TMessagesProj/google-services.json
+          {
+            "project_info": {
+              "project_number": "123456789012",
+              "project_id": "exteragram-zapret",
+              "storage_bucket": "appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:123456789012:android:1234567890abcdef",
+                  "android_client_info": {
+                    "package_name": "com.exteragram.zapret"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [{"current_key": "AIzaSyDummyKeyForBuild1234567890"}],
+                "services": {"appinvite_service": {"other_platform_oauth_client": []}}
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+
+      - name: Build Full Arm64 Debug APK
+        env:
+          ORG_GRADLE_PROJECT_org_gradle_jvmargs: "-Xmx6g -XX:+UseParallelGC"
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleFullArm64Debug --build-cache --parallel --stacktrace 2>&1 | tee build.log
+        continue-on-error: false
+
+      - name: Show Error Summary if Failed
+        if: failure()
+        run: |
+          echo "=== SUMMARY OF ERRORS ==="
+          grep -E "What went wrong:|Execution failed for task|Caused by:|error:" -A 6 build.log | tail -n 60
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: exteraGram-zapret
+          path: TMessagesProj/build/outputs/apk/**/*.apk 
