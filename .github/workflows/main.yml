@@ -10,25 +10,19 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download DPI & TG WS Engines from ByeByeDPI-x-tg
+      - name: Download DPI & TG WS Engines
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          OWNER="EwenLoy"
-          REPO="ByeByeDPI-x-tg"
-          mkdir -p /tmp/byedpi_src /tmp/byedpi_apk /tmp/libs
-          git clone --depth 1 "https://github.com{OWNER}/${REPO}.git" /tmp/byedpi_src
+          mkdir -p /tmp/src /tmp/apk /tmp/libs
+          gh repo clone EwenLoy/ByeByeDPI-x-tg /tmp/src -- --depth 1
           
-          cp -v /tmp/byedpi_src/app/src/main/tglibs/arm64-v8a/*.so /tmp/libs/ || true
+          cp -v /tmp/src/app/src/main/tglibs/arm64-v8a/*.so /tmp/libs/ || true
           
-          TAG=$(curl -sI "https://github.com{OWNER}/${REPO}/releases/latest" | grep -i "^location:" | tr -d '\r' | awk -F/ '{print $NF}')
-          echo "Latest tag: $TAG"
-          if [ -n "$TAG" ]; then
-            APK_NAME=$(curl -sL "https://github.com{OWNER}/${REPO}/releases/expanded_assets/${TAG}" | grep -o "[^\"/]*arm64-v8a[^\"]*\.apk" | head -n 1)
-            echo "Found APK: $APK_NAME"
-            if [ -n "$APK_NAME" ]; then
-              curl -sL "https://github.com{OWNER}/${REPO}/releases/download/${TAG}/${APK_NAME}" -o /tmp/byedpi.apk
-              unzip -q /tmp/byedpi.apk "lib/arm64-v8a/*.so" -d /tmp/byedpi_apk || true
-              cp -v /tmp/byedpi_apk/lib/arm64-v8a/*.so /tmp/libs/ || true
-            fi
+          gh release download -R EwenLoy/ByeByeDPI-x-tg -p "*arm64-v8a*.apk" -O /tmp/app.apk || true
+          if [ -f /tmp/app.apk ]; then
+            unzip -q /tmp/app.apk "lib/arm64-v8a/*.so" -d /tmp/apk || true
+            cp -v /tmp/apk/lib/arm64-v8a/*.so /tmp/libs/ || true
           fi
           
           echo "=== INSTALLED NATIVE LIBS ==="
@@ -37,5 +31,5 @@ jobs:
           echo "=== JNI SIGNATURES IN .SO ==="
           nm -D /tmp/libs/*.so | grep "Java_" || true
           
-          echo "=== KOTLIN/JAVA WRAPPERS IN BYEDPI-X-TG ==="
-          grep -rn "external fun\|native " /tmp/byedpi_src/app/src/main/java/ || true 
+          echo "=== KOTLIN/JAVA WRAPPERS ==="
+          grep -rn "external fun\|native " /tmp/src/app/src/main/java/ || true 
