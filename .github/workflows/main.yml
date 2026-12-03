@@ -10,14 +10,14 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Inspect TG WS Proxy & ByeDPI Wrappers
+      - name: Read Native Wrappers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh repo clone EwenLoy/ByeByeDPI-x-tg /tmp/src -- --depth 1
-          echo "=== ALL JAVA/KT FILES ==="
-          find /tmp/src/app/src/main/java -type f
-          echo "=== TGWS PROXY INTERFACE ==="
-          grep -rn -C 15 "tgwsproxy" /tmp/src/app/src/main/java/ || true
-          echo "=== BYEDPI CORE ==="
-          cat /tmp/src/app/src/main/java/io/github/romanvht/byedpi/core/ByeDpiProxy.kt || true 
+          echo "=== NativeProxy.kt ==="
+          cat /tmp/src/app/src/main/java/io/github/romanvht/byedpi/ewenloy/tgws/NativeProxy.kt
+          echo "=== TgWsProxyService.kt ==="
+          cat /tmp/src/app/src/main/java/io/github/romanvht/byedpi/ewenloy/tgws/TgWsProxyService.kt
+          echo "=== ByeDpiProxy.kt ==="
+          cat /tmp/src/app/src/main/java/io/github/romanvht/byedpi/core/ByeDpiProxy.kt 
