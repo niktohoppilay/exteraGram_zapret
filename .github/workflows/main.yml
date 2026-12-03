@@ -26,12 +26,6 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle Cache
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-wrapper-validation: false
-          cache-read-only: false
-
       - name: Install NDK 29 and CMake
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;4.0.2" || yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;3.31.6"
@@ -57,7 +51,6 @@ jobs:
           python3 - << 'EOF'
           import os, re
 
-          # 1. Add JNA dependency to TMessagesProj/build.gradle
           gradle_path = "TMessagesProj/build.gradle"
           with open(gradle_path, "r", encoding="utf-8") as f:
               g = f.read()
@@ -67,7 +60,6 @@ jobs:
                   f.write(g)
               print("Patched build.gradle with JNA")
 
-          # 2. Hook ZapretManager.start() into ApplicationLoader.java
           app_loader = "TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java"
           with open(app_loader, "r", encoding="utf-8") as f:
               al = f.read()
@@ -81,20 +73,10 @@ jobs:
                   f.write(al)
               print("Patched ApplicationLoader.java")
 
-          # 3. Route YouTube URLs through SOCKS5 proxy in ImageLoader.java
           img_loader = "TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java"
           with open(img_loader, "r", encoding="utf-8") as f:
               il = f.read()
           if "ZapretManager.getYouTubeProxy()" not in il:
-              il = re.sub(
-                  r'(\b[\w.]+\.openConnection\(\))',
-                  r'(com.exteragram.zapret.ZapretManager.isYouTubeHost(String.valueOf(httpUrl)) ? \1.replace(".openConnection()", ".openConnection(com.exteragram.zapret.ZapretManager.getYouTubeProxy())") : \1)',
-                  il,
-                  count=0
-              )
-              # Safer direct replacement on URL openConnection() calls
-              with open(img_loader, "r", encoding="utf-8") as f:
-                  il = f.read()
               il_new = re.sub(
                   r'([a-zA-Z0-9_]+\s*=\s*)([a-zA-Z0-9_.]+)\.openConnection\(\)\s*;',
                   r'\1(java.net.HttpURLConnection) (com.exteragram.zapret.ZapretManager.isYouTubeHost(\2.toString()) ? \2.openConnection(com.exteragram.zapret.ZapretManager.getYouTubeProxy()) : \2.openConnection());',
@@ -104,7 +86,6 @@ jobs:
                   f.write(il_new)
               print("Patched ImageLoader.java for YouTube previews")
 
-          # 4. Add ZapretSettingsActivity entry in ExteraPreferencesActivity.java
           prefs_act = "TMessagesProj/src/main/java/com/exteragram/messenger/preferences/ExteraPreferencesActivity.java"
           if os.path.exists(prefs_act):
               with open(prefs_act, "r", encoding="utf-8") as f:
@@ -177,7 +158,7 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew assembleFullArm64Debug --build-cache --parallel --stacktrace 2>&1 | tee build.log
+          ./gradlew assembleFullArm64Debug --parallel --stacktrace 2>&1 | tee build.log
         continue-on-error: false
 
       - name: Show Error Summary if Failed
