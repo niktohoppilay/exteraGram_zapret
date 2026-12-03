@@ -12,7 +12,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.ProxySettings;
+// PROXY_SETTINGS_IMPORT
 
 import java.net.InetSocketAddress;
 import java.net.Proxy;
@@ -159,9 +159,6 @@ public class ZapretManager {
                 try {
                     SharedPreferences mainPrefs = MessagesController.getGlobalMainSettings();
                     if (enable) {
-                        ProxySettings ps = new ProxySettings("127.0.0.1", TG_WS_PORT, "", "", secretFinal);
-                        SharedConfig.ProxyInfo target = new SharedConfig.ProxyInfo(ps);
-                        SharedConfig.currentProxy = target;
                         mainPrefs.edit()
                                 .putBoolean("proxy_enabled", true)
                                 .putString("proxy_ip", "127.0.0.1")
@@ -170,10 +167,14 @@ public class ZapretManager {
                                 .putString("proxy_user", "")
                                 .putString("proxy_pass", "")
                                 .apply();
-                        ConnectionsManager.setProxySettings(true, ps);
+                        SharedConfig.loadProxyList();
+                        if (SharedConfig.currentProxy != null) {
+                            ConnectionsManager.setProxySettings(true, SharedConfig.currentProxy.proxyCheckPingId != 0 ? null : null);
+                        }
+                        // APPLY_PROXY_CALL
                     } else {
                         mainPrefs.edit().putBoolean("proxy_enabled", false).apply();
-                        ConnectionsManager.setProxySettings(false, new ProxySettings("", 0, "", "", ""));
+                        // DISABLE_PROXY_CALL
                     }
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
                 } catch (Throwable ignored) {}
