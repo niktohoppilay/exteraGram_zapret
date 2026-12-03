@@ -36,7 +36,7 @@ jobs:
           keytool -genkey -v -keystore TMessagesProj/config/exteraGram.jks -alias extera -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=ExteraDPI, OU=Dev, O=Extera, L=City, S=State, C=RU"
           cat << 'EOF' > API_KEYS
           APP_ID=6
-          APP_HASH=eb06d4abfb49dc3eeb1aeb98ae0f581e
+          APP_HASH="eb06d4abfb49dc3eeb1aeb98ae0f581e"
           MAPS_V2_API=AIzaSyDummyKeyForBuild1234567890
           SIGNING_KEY_STORE_PASSWORD=123456
           SIGNING_KEY_ALIAS=extera
