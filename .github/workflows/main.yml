@@ -1,6 +1,8 @@
 name: Build exteraGram APK
 
 on:
+  push:
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
