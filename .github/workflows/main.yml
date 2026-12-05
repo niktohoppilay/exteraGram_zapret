@@ -186,6 +186,15 @@ jobs:
           ./gradlew assembleFullArm64Debug --parallel --stacktrace 2>&1 | tee build.log
         continue-on-error: false
 
+      - name: Check libs in APK
+        if: always()
+        run: |
+          echo "=== LIBS IN APK ==="
+          for f in $(find TMessagesProj/build/outputs/apk -name "*.apk"); do
+            echo "$f"
+            unzip -l "$f" | grep -E "byedpi|tgwsproxy|jnidispatch" || echo "NO LIBS FOUND"
+          done
+
       - name: Show Error Summary if Failed
         if: failure()
         run: |
