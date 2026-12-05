@@ -34,17 +34,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p /tmp/src /tmp/apk TMessagesProj/src/main/jniLibs/arm64-v8a
+          mkdir -p /tmp/src /tmp/apk TMessagesProj/jniLibs/arm64-v8a
           gh repo clone EwenLoy/ByeByeDPI-x-tg /tmp/src -- --depth 1
-          cp -v /tmp/src/app/src/main/tglibs/arm64-v8a/*.so TMessagesProj/src/main/jniLibs/arm64-v8a/ || true
-          
+          cp -v /tmp/src/app/src/main/tglibs/arm64-v8a/*.so TMessagesProj/jniLibs/arm64-v8a/ || true
+
           gh release download -R EwenLoy/ByeByeDPI-x-tg -p "*arm64-v8a*.apk" -O /tmp/app.apk || true
           if [ -f /tmp/app.apk ]; then
             unzip -q /tmp/app.apk "lib/arm64-v8a/libbyedpi.so" -d /tmp/apk || true
             unzip -q /tmp/app.apk "lib/arm64-v8a/libjnidispatch.so" -d /tmp/apk || true
-            cp -v /tmp/apk/lib/arm64-v8a/*.so TMessagesProj/src/main/jniLibs/arm64-v8a/ || true
+            cp -v /tmp/apk/lib/arm64-v8a/*.so TMessagesProj/jniLibs/arm64-v8a/ || true
           fi
-          ls -lh TMessagesProj/src/main/jniLibs/arm64-v8a/
+          ls -lh TMessagesProj/jniLibs/arm64-v8a/ 
 
       - name: Integrate Zapret into exteraGram Sources
         run: |
