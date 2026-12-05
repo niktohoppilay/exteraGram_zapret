@@ -25,8 +25,15 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Setup Gradle cache
-        uses: gradle/actions/setup-gradle@v4 
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle', 'gradle.properties') }}
+          restore-keys: gradle-
 
       - name: Install NDK 29 and CMake
         run: |
@@ -46,7 +53,7 @@ jobs:
             unzip -q /tmp/app.apk "lib/arm64-v8a/libjnidispatch.so" -d /tmp/apk || true
             cp -v /tmp/apk/lib/arm64-v8a/*.so TMessagesProj/jniLibs/arm64-v8a/ || true
           fi
-          ls -lh TMessagesProj/jniLibs/arm64-v8a/ 
+          ls -lh TMessagesProj/jniLibs/arm64-v8a/
 
       - name: Integrate Zapret into exteraGram Sources
         run: |
@@ -61,23 +68,20 @@ jobs:
               with open(gradle_path, "w", encoding="utf-8") as f:
                   f.write(g)
 
-          # Auto-detect ProxySettings class in SharedConfig.java
           sc_path = "TMessagesProj/src/main/java/org/telegram/messenger/SharedConfig.java"
           with open(sc_path, "r", encoding="utf-8") as f:
               sc = f.read()
-          
+
           zm_path = "TMessagesProj/src/main/java/com/exteragram/zapret/ZapretManager.java"
           with open(zm_path, "r", encoding="utf-8") as f:
               zm = f.read()
 
-          # Remove dummy line and inject exact ProxySettings call found in SharedConfig
           zm = re.sub(r'if \(SharedConfig\.currentProxy != null\) \{[^}]+\}', '', zm)
           if "class ProxySettings" in sc:
               zm = zm.replace("// PROXY_SETTINGS_IMPORT", "import org.telegram.messenger.SharedConfig.ProxySettings;")
               zm = zm.replace("// APPLY_PROXY_CALL", 'ProxySettings ps = new ProxySettings("127.0.0.1", TG_WS_PORT, "", "", secretFinal);\n                        SharedConfig.currentProxy = new SharedConfig.ProxyInfo(ps);\n                        ConnectionsManager.setProxySettings(true, ps);')
               zm = zm.replace("// DISABLE_PROXY_CALL", 'ConnectionsManager.setProxySettings(false, new ProxySettings("", 0, "", "", ""));')
           else:
-              # Fallback: SharedConfig.loadProxyList() reads proxy_enabled/proxy_ip/proxy_port/proxy_secret directly from mainconfig!
               zm = zm.replace("// APPLY_PROXY_CALL", "SharedConfig.loadProxyList();")
               zm = zm.replace("// DISABLE_PROXY_CALL", "SharedConfig.loadProxyList();")
           with open(zm_path, "w", encoding="utf-8") as f:
@@ -186,7 +190,7 @@ jobs:
         if: failure()
         run: |
           echo "=== SUMMARY OF ERRORS ==="
-          grep -E "What went wrong:|Execution failed for task|Caused by:|error:" -A 6 build.log | tail -n 60
+          grep -E "What went wrong:|Execution failed for task|Caused by:|error:" -A 6 build.log | tail -n 60 || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
